@@ -14,8 +14,8 @@ The pad colors match a common kids' rainbow xylophone: **violet is the lowest no
 
 - Songs split into small phrases: Twinkle Twinkle, Mary Had a Little Lamb, Hot Cross Buns,
   Row Row Row Your Boat, Old MacDonald, Ode to Joy, and a color-scale warm-up.
-- **Notes at a time** (2-4, default 2). Repeated notes (C C) are never split apart,
-  so some groups are a single repeated pair or even one lone note.
+- **Notes at a time** (2-4, default 2). Songs are split only at hand-picked breaks that follow
+  the words and the music, so a group like "twinkle twinkle" is never cut, even at 2.
 - Forgiving: 2 wrong presses are fine; the 3rd triggers the error sound and a replay.
   The phrase also replays after 20 seconds of silence.
 - **Free Play**: press any pad to hear it and see it blink.
@@ -42,7 +42,10 @@ colors are sent to its InControl port, as described in the
 
 ## Customizing
 
-- **Songs:** `Sources/CallAndAnswer/Songs.swift`. Notes are scale degrees 1-8 (1 = low C, 8 = high C).
+- **Songs and breaks:** `data/songs.txt`. Each note has its lyric syllable and length, and the
+  breaks between notes are marked by strength. The format is described at the top of the file.
+  Songs marked `reviewed` have breaks chosen by a person and are training data for a model
+  that suggests breaks.
 - **Pad colors:** `ledColors` in `Sources/CallAndAnswer/Pads.swift` (indexes into the Launchkey's 0-127 color table).
 - **Difficulty:** `mistakeLimit` and `idleReplaySeconds` in `Sources/CallAndAnswer/Trainer.swift`.
 - **Icon:** edit `tools/make_icon.swift`, then run `tools/make_icon.sh`.
@@ -59,6 +62,8 @@ The game logic is tested headlessly (no hardware or audio needed):
 
 | File | Purpose |
 |---|---|
+| `data/songs.txt` | Songs: notes, rhythm, lyrics and breaks |
+| `Songs.swift` | Reads the song file and splits songs at their breaks |
 | `Trainer.swift` | The call-and-answer logic (phrases, mistakes, replays, free play) |
 | `Launchkey.swift` | CoreMIDI: pad presses in, pad LED colors out |
 | `Synth.swift` | Xylophone and piano sounds, generated in code |

@@ -7,6 +7,7 @@ APP="Call and Answer.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp data/songs.txt "$APP/Contents/Resources/songs.txt"
 cp "$(swift build -c release --show-bin-path)/CallAndAnswer" "$APP/Contents/MacOS/CallAndAnswer"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
