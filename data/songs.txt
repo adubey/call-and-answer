@@ -1,0 +1,61 @@
+# Songs for Call and Answer, and the training data for where to put breaks.
+#
+# A song starts with:   song <id> | <title> | <status>
+#   status: reviewed = breaks chosen by a person, used for training
+#           draft    = breaks not yet reviewed, played by the app but not used for training
+#           copy     = repeats part of another song, never used for training
+# Each following line is one line of the song. The end of a line is the strongest break.
+#
+# A note is  [syllable:]NOTE[:beats]
+#   NOTE is C D E F G A B C' (low C up to high C, the xylophone's violet up to crimson)
+#   beats is how long the note lasts, in quarter notes (default 1)
+#   a syllable ending in "-" continues into the next note's word (Twin- kle)
+#
+# Breaks between notes, weakest to strongest:
+#   (none)  never split here
+#   /       weak break: split here only if a group is still too long
+#   |       phrase break
+#   ||      line break (the end of a line already counts as one)
+# The app splits at the strongest breaks first, until each group fits "notes at a time".
+# A group with no breaks inside it is never split, even if it is longer.
+
+song scale | Up and Down the Colors | draft
+C D / E F | G A / B C'
+C' B / A G | F E / D C
+
+song twinkle | Twinkle, Twinkle, Little Star | copy
+Twin-:C kle:C twin-:G kle:G / lit-:A tle:A star:G:2
+how:F I:F won-:E der:E / what:D you:D are:C:2
+
+song twinkle-full | Twinkle, Twinkle (whole song) | reviewed
+Twin-:C kle:C twin-:G kle:G / lit-:A tle:A star:G:2
+how:F I:F won-:E der:E / what:D you:D are:C:2
+up:G a-:G bove:F the:F / world:E so:E high:D:2
+like:G a:G dia-:F mond:F / in:E the:E sky:D:2
+Twin-:C kle:C twin-:G kle:G / lit-:A tle:A star:G:2
+how:F I:F won-:E der:E / what:D you:D are:C:2
+
+song mary | Mary Had a Little Lamb | reviewed
+Ma-:E ry:D had:C a:D / lit-:E tle:E lamb:E:2
+lit-:D tle:D lamb:D:2 / lit-:E tle:G lamb:G:2
+Ma-:E ry:D had:C a:D / lit-:E tle:E lamb:E
+its:E fleece:D was:D / white:E as:D snow:C:4
+
+song hotcross | Hot Cross Buns | reviewed
+hot:E cross:D buns:C:2 / hot:E cross:D buns:C:2
+one:C:0.5 a:C:0.5 pen-:C:0.5 ny:C:0.5 / two:D:0.5 a:D:0.5 pen-:D:0.5 ny:D:0.5
+hot:E cross:D buns:C:2
+
+song row | Row, Row, Row Your Boat | reviewed
+row:C:1.5 row:C:1.5 row:C / your:D:0.5 boat:E:1.5
+gent-:E ly:D:0.5 / down:E the:F:0.5 stream:G:3
+mer-:C':0.5 ri-:C':0.5 ly:C':0.5 / mer-:G:0.5 ri-:G:0.5 ly:G:0.5 / mer-:E:0.5 ri-:E:0.5 ly:E:0.5 / mer-:C:0.5 ri-:C:0.5 ly:C:0.5
+life:G is:F:0.5 but:E / a:D:0.5 dream:C:3
+
+song macdonald | Old MacDonald | reviewed
+old:C Mac-:C Don-:C ald:G / had:A a:A farm:G:2
+E-:E I-:E / E-:D I-:D O:C:2
+
+song ode | Ode to Joy | reviewed
+E E F G / G F E D / C C D E / E:1.5 D:0.5 D:2
+E E F G / G F E D / C C D E / D:1.5 C:0.5 C:2

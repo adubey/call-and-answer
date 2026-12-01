@@ -16,9 +16,13 @@ final class MockIO: TrainerIO {
 enum SelfTest {
     static func run() async -> Bool {
         var failures = 0
-        // A chunk fits if it has at most m notes, or is one repeated note (C C, C C C).
-        func fits(_ m: Int) -> ([Int]) -> Bool {
-            { $0.count <= m || (Set($0).count == 1 && $0.count <= 3) }
+        // A song is split well if the groups cover the tune in order, and each group has at most
+        // m notes or has no break inside it (it is never split).
+        func splitsWell(_ song: Song, _ m: Int) -> Bool {
+            let r = song.chunkRanges(maxNotes: m)
+            return r.first?.lowerBound == 0 && r.last?.upperBound == song.notes.count
+                && zip(r, r.dropFirst()).allSatisfy { $0.upperBound == $1.lowerBound }
+                && r.allSatisfy { $0.count <= m || $0.dropLast().allSatisfy { song.breaks[$0] == .none } }
         }
         func check(_ ok: Bool, _ what: String) {
             print(ok ? "PASS" : "FAIL", what)
@@ -37,8 +41,7 @@ enum SelfTest {
             let io = MockIO(); let t = Trainer(); t.io = io; t.timeScale = 0.02
             t.start(song)
             let chunks = song.chunked(maxNotes: t.maxNotes)
-            check(chunks.flatMap { $0 } == song.phrases.flatMap { $0 } && chunks.allSatisfy(fits(2)),
-                  "\(song.title): split into chunks of at most 2 without changing the tune")
+            check(splitsWell(song, 2), "\(song.title): split at its breaks into chunks of at most 2")
             for phrase in chunks {
                 let ok = await waitFor(t, .listening)
                 check(ok, "\(song.title): listening before phrase \(phrase)")
@@ -48,13 +51,11 @@ enum SelfTest {
             }
             let done = await waitFor(t, .idle)
             check(done && io.errors == 0, "\(song.title): finished with \(io.errors) errors")
-            check(song.phrases.allSatisfy { !$0.isEmpty && $0.allSatisfy { (1...8).contains($0) } },
-                  "\(song.title): all notes within 1...8")
-            check(song.phrases.allSatisfy { $0.count <= 4 }, "\(song.title): authored phrases have at most 4 notes")
+            check(!song.notes.isEmpty && song.breaks.count == song.notes.count - 1
+                  && song.degrees.allSatisfy { (1...8).contains($0) },
+                  "\(song.title): notes within 1...8, one break between each pair")
             for m in 3...4 {
-                let c = song.chunked(maxNotes: m)
-                check(c.flatMap { $0 } == song.phrases.flatMap { $0 } && c.allSatisfy(fits(m)),
-                      "\(song.title): chunks of at most \(m)")
+                check(splitsWell(song, m), "\(song.title): chunks of at most \(m)")
             }
         }
 
@@ -64,12 +65,12 @@ enum SelfTest {
             let song = Songs.all.first { $0.id == "twinkle" }!
             t.start(song)
             _ = await waitFor(t, .listening)
-            for _ in 0..<3 { t.handlePress(8) }        // first phrase is [1,1]; 8 is wrong
+            for _ in 0..<3 { t.handlePress(8) }        // first phrase is [1,1,5,5]; 8 is wrong
             check(t.mode == .demo, "3 wrong presses -> app takes over to replay")
             _ = await waitFor(t, .listening)
             check(io.errors == 1, "error sound played once")
             check(t.phraseIndex == 0, "replays the same phrase")
-            t.handlePress(1); t.handlePress(1)
+            for n in [1, 1, 5, 5] { t.handlePress(n) }
             _ = await waitFor(t, .celebrating)
             check(t.mode == .celebrating, "then accepts the right answer")
         }
@@ -79,7 +80,7 @@ enum SelfTest {
             let io = MockIO(); let t = Trainer(); t.io = io; t.timeScale = 0.02
             t.start(Songs.all.first { $0.id == "twinkle" }!)
             _ = await waitFor(t, .listening)
-            t.handlePress(8); t.handlePress(1); t.handlePress(3); t.handlePress(1)
+            for n in [8, 1, 3, 1, 5, 5] { t.handlePress(n) }
             check(t.mode == .celebrating && io.errors == 0, "2 mistakes are forgiven")
         }
 
@@ -94,15 +95,35 @@ enum SelfTest {
             check(io.played.count == before, "ignored during demo")
         }
 
-        // 5. Repeated notes are never split apart; lone notes are used instead.
+        // 5. Breaks: the song file format, and the reviewed Twinkle breaks.
         do {
-            let twinkle = Songs.playable.first { $0.id == "twinkle" }!
-            let c = twinkle.chunked(maxNotes: 2)
-            check(c == [[1, 1], [5, 5], [6, 6], [5], [4, 4], [3, 3], [2, 2], [1]],
-                  "Twinkle at 2 notes keeps repeated notes together: \(c)")
-            let hot = Songs.playable.first { $0.id == "hotcross" }!.chunked(maxNotes: 2)
-            check(hot == [[3, 2], [1], [3, 2], [1], [1, 1], [1, 1], [2, 2], [2, 2], [3, 2], [1]],
-                  "Hot Cross Buns at 2 notes: \(hot)")
+            let parsed = try? SongFile.parse("""
+                # comment
+                song t | Test | draft
+                Twin-:C kle:C:2 / G | A
+                C' B:0.5
+                """)
+            let t = parsed?.first
+            check(parsed?.count == 1 && t?.degrees == [1, 1, 5, 6, 8, 7]
+                  && t?.breaks == [.none, .weak, .phrase, .line, .none]
+                  && t?.notes.map(\.beats) == [1, 2, 1, 1, 1, 0.5]
+                  && t?.notes[0].syllable == "Twin" && t?.notes[0].wordContinues == true
+                  && t?.notes[2].syllable == nil,
+                  "song file: notes, beats, syllables and break levels")
+            check((try? SongFile.parse("song x | X | draft\nC H")) == nil, "song file: bad note rejected")
+
+            let twinkle = Songs.playable.first { $0.id == "twinkle-full" }!
+            let verse: [[Int]] = [[1, 1, 5, 5], [6, 6, 5], [4, 4, 3, 3], [2, 2, 1]]
+            let middle: [[Int]] = [[5, 5, 4, 4], [3, 3, 2], [5, 5, 4, 4], [3, 3, 2]]
+            for m in 2...4 {
+                let c = twinkle.chunked(maxNotes: m)
+                check(c == verse + middle + verse, "Twinkle at \(m) notes keeps \"twinkle twinkle\" together: \(c)")
+            }
+            let hot = Songs.playable.first { $0.id == "hotcross" }!
+            check(hot.chunked(maxNotes: 3) == [[3, 2, 1], [3, 2, 1], [1, 1, 1, 1], [2, 2, 2, 2], [3, 2, 1]],
+                  "Hot Cross Buns at 3 notes")
+            check(hot.chunked(maxNotes: 8) == [[3, 2, 1, 3, 2, 1], [1, 1, 1, 1, 2, 2, 2, 2], [3, 2, 1]],
+                  "Hot Cross Buns at 8 notes splits only at line ends")
         }
 
         // 6. Free play: any pad sounds and blinks; no song is running.
@@ -123,7 +144,8 @@ enum SelfTest {
             check(io.played == [3] && io.rows == [1], "free play: bottom row plays")
             t.start(Songs.playable.first { $0.id == "twinkle" }!)
             _ = await waitFor(t, .listening)
-            t.handlePress(1, row: 1); t.handlePress(1, row: 0)     // first phrase is [1, 1]
+            t.handlePress(1, row: 1); t.handlePress(1, row: 0)     // first phrase is [1, 1, 5, 5]
+            t.handlePress(5, row: 1); t.handlePress(5, row: 0)
             check(t.mode == .celebrating, "song: either row answers correctly")
         }
 
